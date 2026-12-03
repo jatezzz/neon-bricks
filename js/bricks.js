@@ -111,8 +111,17 @@
             normal[i].power = kinds[Math.floor(rng() * kinds.length)];
             normal.splice(i, 1);
         }
-        return { n: n, shape: shape.name, bricks: bricks };
+        //  La saga de Lumen, chapter 2: Nul's silence. 1 to 4 grey "seed" bricks (the same for everyone that day) that grey
+        //  a neighbour every 8 s; breaking a seed gives back the colour and the power-ups of everything it silenced.
+        var srng = D ? D.rng('silence' + n) : mulberry(n * 104729), plain = bricks.filter(function (b) { return !b.hard && !b.power; });
+        var seeds = Math.min(1 + Math.floor(n / 2), 4);
+        for (k = 0; k < seeds && plain.length; k++) {
+            var sb = plain.splice(Math.floor(srng() * plain.length), 1)[0];
+            sb.silent = true; sb.seed = true; sb.group = k + 1;
+        }
+        return { n: n, shape: shape.name, bricks: bricks, srng: srng, spreadIn: SPREAD_EVERY };
     }
+    var SPREAD_EVERY = 8;            // seconds between two spreads of the silence
 
     // ------------------------------------------------------------------------------------------- sound
 
@@ -194,7 +203,10 @@
     // ---------------------------------------------------------------- run flow
 
     Game.prototype.startRun = function () {
+        if (window.NeonSaga && !this.sagaShown) { var me = this; this.sagaShown = true; window.NeonSaga.cards(function () { me.startRun(); }); return; }
         this.resetRun();
+        this.said = {};
+        if (window.NeonSaga) { window.NeonSaga.say('nul', 'start', 3400); }
         this.wallData = buildWall(1);
         this.layerDirty = true;
         this.particles = []; this.texts = [];
@@ -253,6 +265,7 @@
             D.onGameOver(this);
             share = D.shareMessage();
             last = D.lastResult();
+            if (window.NeonSaga) { window.NeonSaga.quiet(); window.NeonSaga.gameOver(); }
             this.best = D.todayProgress().best;
             this.streak = D.currentStreak();
         }
@@ -381,6 +394,7 @@
             b0.x = clamp(p.x + p.w * 0.18, BALL_R, W - BALL_R); b0.y = PADDLE_Y - BALL_R - 1;
         }
         if (this.state === 'play') {
+            this.silence(dt);
             this.moveBalls(dt);
             this.moveCapsules(dt);
             if (this.state === 'play' && this.balls.length === 0) { this.loseLife(); }
@@ -495,7 +509,58 @@
             this.capsules.push({ x: br.x + br.w / 2, y: br.y + br.h / 2, kind: br.power });
             this.log('capsule', { kind: br.power });
         }
+        if (br.seed) {          // the silence breaks: its bricks get their colour and their power-ups back
+            var back = 0, self = this;
+            this.wallData.bricks.forEach(function (b) {
+                if (b.group !== br.group) { return; }
+                b.silent = false; b.group = 0; back += 1;
+                if (b.hiddenPower) { b.power = b.hiddenPower; b.hiddenPower = null; }
+                self.burst(b.x + b.w / 2, b.y + b.h / 2, '#ffdc3c', 5);
+            });
+            if (back) { this.addScore(40 * back); this.texts.push({ x: br.x + br.w / 2, y: br.y + 18, text: '+' + (40 * back) + ' ✦', life: 1, max: 1, color: '#ffdc3c' }); }
+            this.stats.restored = (this.stats.restored || 0) + back;
+            this.log('restore', { n: back });
+            this.sound.tone(660, 0.12, 'triangle', 0.06, 990);
+            this.sagaSay('restore');
+        }
         if (this.wallData.bricks.length === 0) { this.clearWall(); }
+    };
+
+    //  Each living seed greys one coloured neighbour of its group (up/down/left/right on the grid); its power-up hides.
+    Game.prototype.silence = function (dt) {
+        var w = this.wallData; w.spreadIn -= dt;
+        if (w.spreadIn > 0) { return; }
+        w.spreadIn = SPREAD_EVERY;
+        var bricks = w.bricks, byPos = {}, spread = 0;
+        bricks.forEach(function (b) { byPos[b.r + ',' + b.c] = b; });
+        for (var i = 0; i < bricks.length; i++) {
+            var seed = bricks[i];
+            if (!seed.seed) { continue; }
+            var cand = [];
+            bricks.forEach(function (b) {
+                if (b.group !== seed.group) { return; }
+                [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (d) {
+                    var nb = byPos[(b.r + d[0]) + ',' + (b.c + d[1])];
+                    if (nb && !nb.silent && cand.indexOf(nb) < 0) { cand.push(nb); }
+                });
+            });
+            if (!cand.length) { continue; }
+            var pick = cand[Math.floor(w.srng() * cand.length)];
+            pick.silent = true; pick.group = seed.group; pick.hiddenPower = pick.power; pick.power = null; spread += 1;
+            this.burst(pick.x + pick.w / 2, pick.y + pick.h / 2, '#8a8a96', 6);
+        }
+        if (spread) {
+            this.layerDirty = true; this.stats.silenced = (this.stats.silenced || 0) + spread;
+            this.log('silence', { n: spread });
+            this.sound.tone(196, 0.35, 'sine', 0.05, 147);
+            this.sagaSay('spread');
+        }
+    };
+    Game.prototype.sagaSay = function (key) {
+        if (!window.NeonSaga) { return; }
+        this.said = this.said || {};
+        if (this.said[key + this.wall]) { return; }
+        this.said[key + this.wall] = true; window.NeonSaga.say(null, key, 3000);
     };
 
     Game.prototype.moveCapsules = function (dt) {
@@ -591,8 +656,9 @@
         c.clearRect(0, 0, W, H);
         this.wallData.bricks.forEach(function (b) {
             c.save();
-            c.shadowColor = b.color; c.shadowBlur = b.hard ? 12 : 8;
-            c.fillStyle = b.color;
+            var col = b.silent ? '#6a6a78' : b.color;
+            c.shadowColor = b.seed ? '#ff00c8' : col; c.shadowBlur = b.hard ? 12 : 8;
+            c.fillStyle = col;
             c.globalAlpha = b.hard && b.hp === 1 ? 0.55 : 0.92;
             roundRect(c, b.x, b.y, b.w, b.h, 3); c.fill();
             c.shadowBlur = 0; c.globalAlpha = 1;
@@ -615,6 +681,7 @@
                 c.fillStyle = '#05060f'; c.font = 'bold 11px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
                 c.fillText('✦', b.x + b.w / 2, b.y + b.h / 2 + 1);
             }
+            if (b.seed) { c.strokeStyle = '#ff00c8'; c.lineWidth = 2; roundRect(c, b.x + 1, b.y + 1, b.w - 2, b.h - 2, 3); c.stroke(); }
             c.restore();
         });
         this.layerDirty = false;

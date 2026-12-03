@@ -23,6 +23,16 @@ JavaScript. Add `?lang=en` for English.*
 - **Español e inglés.**
 - **Medición anónima.** Contadores sin cookies ni identificadores, que respetan "Do Not Track".
 
+## La saga de Lumen · Capítulo 2: Los muros del silencio
+
+Neon Bricks es el segundo capítulo de la saga que empieza en Neon Raiders y termina en Neon Bastion ([LORE.md](LORE.md)).
+La primera vez, tres tarjetas cuentan por qué Nul encierra recuerdos en muros.
+
+- **El silencio se extiende.** Cada muro trae de 1 a 4 ladrillos grises con aro magenta (los mismos para todos ese día).
+  Cada 8 s, cada uno apaga a un vecino: pierde su color y el poder que escondía.
+- **Romper el gris del aro** le devuelve el color y los poderes a todo lo que había apagado: 40 puntos por ladrillo.
+- Al terminar, la tarjeta trae la última palabra de Nul y el enlace al capítulo 3.
+
 ## Probarlo en tu máquina
 
 ```
