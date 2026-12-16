@@ -49,3 +49,5 @@ Código original de John Andrés Trujillo, publicado con [licencia MIT](LICENSE)
 la medición vienen de su juego hermano, [Neon Raiders](https://github.com/jatezzz/neon-raiders). Los sonidos se
 sintetizan en el navegador. Este proyecto no está afiliado ni respaldado por los dueños de ningún juego de arcade clásico
 ni de sus marcas.
+
+**Licencias:** el código es MIT ([LICENSE](LICENSE)). La historia, los personajes y el arte de La saga de Lumen son CC BY-NC 4.0 ([LICENSE-HISTORIA.md](LICENSE-HISTORIA.md)). Las obras de fans son bienvenidas: [FAN-WORKS.md](FAN-WORKS.md).
